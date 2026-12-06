@@ -2,9 +2,6 @@
   "buildCommand": "npm run build",
   "outputDirectory": "client/dist",
   "rewrites": [
-    {
-      "source": "/:shortCode([A-Za-z0-9_-]{3,30})",
-      "destination": "/api/redirect/:shortCode"
-    }
+    { "source": "/(.*)", "destination": "/api" }
   ]
 }
