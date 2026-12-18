@@ -1,84 +1,15 @@
 # SHRINKR
 
-**Turn long URLs into short, shareable links.**
-
-SHRINKR is a full-stack URL shortener that converts long HTTP(S) URLs into compact, shareable links. It provides automatic short-code generation, custom aliases, click tracking, and a responsive interface with light and dark themes.
-
-The application uses React for the frontend, Express.js for the backend API, and SQLite or PostgreSQL for persistent link storage.
-
-## Live Demo
-
-**[https://url-shortner-vercel-blue.vercel.app/](https://url-shortner-vercel-blue.vercel.app/)**
-
-## Features
-
-- **URL Shortening:** Convert long URLs into short, shareable links.
-- **Custom Short Codes:** Create personalized aliases for shortened URLs.
-- **Automatic Code Generation:** Generate cryptographically random short codes when no custom code is provided.
-- **Click Tracking:** Track the number of successful redirects for each short link.
-- **Link Management:** View and retrieve previously created links.
-- **URL Validation:** Accept only valid HTTP and HTTPS destinations.
-- **Duplicate Prevention:** Enforce case-insensitive uniqueness for short codes.
-- **Responsive Design:** Interface adapts to desktop and mobile screens.
-- **Theme Switching:** Persistent light and dark theme preferences.
-- **Database Flexibility:** SQLite for local development and PostgreSQL for production deployments.
-
-## Tech Stack
-
-| Layer | Technologies |
-|---|---|
-| Frontend | React, JavaScript, HTML, CSS |
-| Backend | Node.js, Express.js |
-| Database | SQLite, PostgreSQL |
-| Database Libraries | better-sqlite3, pg |
-| Build Tool | Vite |
-| Deployment | Vercel |
-| Database Hosting | Neon PostgreSQL |
-| Version Control | Git, GitHub |
-
-## Project Structure
-
-```text
-SHRINKR/
-├── api/
-│   └── [...path].js
-├── client/
-│   ├── src/
-│   ├── public/
-│   └── package.json
-├── server/
-│   ├── src/
-│   │   ├── config/
-│   │   │   ├── database.js
-│   │   │   └── postgres.js
-│   │   ├── app.js
-│   │   └── server.js
-│   └── package.json
-├── .env.example
-├── .gitignore
-├── package.json
-├── vercel.json
-└── README.md
-```
+SHRINKR turns long HTTP(S) URLs into short, shareable links. A React interface talks to an Express API, which validates destinations, accepts an optional custom code or generates a cryptographically random code, and stores link records and click counts. SQLite is the local default; set `DATABASE_URL` to use PostgreSQL locally or in production, including Neon and Vercel. The responsive interface includes the provided URL-sharing hero image and a persistent theme switch with warm gold accents.
 
 ## Requirements
 
 - Node.js 20 or newer
 - npm 10 or newer
-- Git
 
-## Getting Started
+## Run locally
 
-### 1. Clone the repository
-
-```bash
-git clone https://github.com/iamsm-x/Url-Shortner-Vercel.git
-cd Url-Shortner-Vercel
-```
-
-### 2. Install dependencies
-
-```bash
+```sh
 npm install
 ```
 
@@ -110,15 +41,9 @@ When `DATABASE_URL` is provided, the backend uses PostgreSQL instead of SQLite.
 npm run dev
 ```
 
-Open the frontend:
+Open [http://localhost:5173](http://localhost:5173). The Vite development server reads `PORT` from the root `.env` and proxies API requests to Express on that port (5001 by default, avoiding macOS Control Center's common port-5000 reservation). Without `DATABASE_URL`, the backend creates `server/data/shrinkr.sqlite` on first run; the database directory is excluded from version control.
 
-[http://localhost:5173](http://localhost:5173)
-
-The Vite development server proxies API requests to the Express backend. The backend uses port `5001` by default.
-
-### 5. Run a production-style local build
-
-Build the frontend:
+For a production-style local run:
 
 ```bash
 npm run build
@@ -130,269 +55,48 @@ Start the backend:
 npm start
 ```
 
-Open:
+Then open the `PUBLIC_BASE_URL` configured in `.env` (default: [http://localhost:5001](http://localhost:5001)).
 
-[http://localhost:5001](http://localhost:5001)
-
-The Express application serves the built React frontend and handles API requests and short-link redirects.
-
-## Environment Configuration
+## Configuration
 
 | Variable | Default | Description |
 |---|---|---|
-| `PORT` | `5001` | Express server listening port |
-| `PUBLIC_BASE_URL` | `http://localhost:<PORT>` | Public origin used to generate short URLs |
-| `DATABASE_PATH` | `server/data/shrinkr.sqlite` | SQLite database file location |
-| `DATABASE_URL` | Not set | Optional PostgreSQL connection string |
+| `PORT` | `5001` | Express listening port |
+| `PUBLIC_BASE_URL` | `http://localhost:<PORT>` | Public origin used to construct short URLs; set this to the deployed Express origin |
+| `DATABASE_PATH` | `server/data/shrinkr.sqlite` | SQLite database file path; used when `DATABASE_URL` is unset |
+| `DATABASE_URL` | — | Optional PostgreSQL pooled connection string; when set, the API uses PostgreSQL instead of SQLite |
 
-### Database Selection
+Copy `.env.example` to `.env` for local overrides. To connect Neon locally, set `DATABASE_URL` to its pooled connection string; otherwise SQLite is used. If the selected API port is occupied, change `PORT` and make `PUBLIC_BASE_URL` use the same port; the development proxy follows `PORT` automatically. Do not commit `.env` or database files.
 
-SHRINKR automatically selects its database based on environment configuration:
+## API
 
-- If `DATABASE_URL` is configured, PostgreSQL is used.
-- If `DATABASE_URL` is not configured, SQLite is used.
+- `POST /api/links` — create a link; body: `{"originalUrl":"https://example.com/path"}` for automatic generation, or include `"customCode":"my-example"` to choose a code.
+- `GET /api/links` — list persisted links.
+- `GET /api/links/:shortCode` — retrieve link metadata.
+- `GET /:shortCode` — resolve a stored code, atomically increment its click count, and redirect.
+- `GET /api/health` — health check.
 
-For local development, SQLite is the default.
+Only HTTP and HTTPS destinations are accepted. Redirect destinations always come from the stored record, never from request parameters. Unknown codes return 404. Clicks count successful redirect resolutions, not unique visitors.
 
-For Vercel production deployments, configure PostgreSQL through Neon because serverless filesystem storage is not suitable for persistent SQLite database files.
+Custom codes are trimmed and normalized to lowercase, must be 3–30 characters of letters, numbers, hyphens, or underscores, and cannot use `api`, `admin`, `dashboard`, `login`, `register`, `settings`, or `health`. Invalid codes return `400 INVALID_SHORT_CODE`; taken codes return `409 SHORT_CODE_TAKEN`. Successful POST responses preserve the existing link fields and add `success: true` and `isCustom`; list and metadata responses include `isCustom`.
 
-## API Documentation
-
-The Express API provides the following endpoints.
-
-| Method | Endpoint | Description |
-|---|---|---|
-| `POST` | `/api/links` | Create a shortened URL |
-| `GET` | `/api/links` | Retrieve all stored links |
-| `GET` | `/api/links/:shortCode` | Retrieve link metadata |
-| `GET` | `/api/redirect/:shortCode` | Resolve a short code through the redirect handler |
-| `GET` | `/:shortCode` | Redirect to the original URL |
-| `GET` | `/api/health` | Check API health |
-
-### 1. Create a Short Link
-
-**Endpoint:** `POST /api/links`
-
-Request body:
-
-```json
-{
-  "originalUrl": "https://example.com/some/long/url"
-}
-```
-
-The backend automatically generates a short code.
-
-To create a custom short code:
-
-```json
-{
-  "originalUrl": "https://example.com/some/long/url",
-  "customCode": "my-example"
-}
-```
-
-Example response:
+Example custom-code response:
 
 ```json
 {
   "success": true,
   "shortCode": "my-example",
   "shortUrl": "https://your-domain.example/my-example",
-  "originalUrl": "https://example.com/some/long/url",
+  "originalUrl": "https://example.com/path",
   "clickCount": 0,
   "createdAt": "2026-12-04T10:00:00.000Z",
   "isCustom": true
 }
 ```
 
-### 2. Retrieve All Links
+The `links` table adds `is_custom` (`INTEGER 0/1` in SQLite, `BOOLEAN` in PostgreSQL), defaulting to false for existing rows. Both stores use a unique index on `LOWER(short_code)` as well as the existing exact-code uniqueness constraint to prevent case-variant duplicates and concurrent claims.
 
-**Endpoint:** `GET /api/links`
-
-Returns the stored shortened links, including their original URLs, short codes, click counts, creation timestamps, and custom-code status.
-
-### 3. Retrieve Link Metadata
-
-**Endpoint:** `GET /api/links/:shortCode`
-
-Returns the information associated with a specific short code.
-
-### 4. Redirect to Original URL
-
-**Endpoint:** `GET /:shortCode`
-
-Resolves the short code, increments its click count, and redirects the user to the stored original URL.
-
-### 5. Health Check
-
-**Endpoint:** `GET /api/health`
-
-Returns the API health status.
-
-## Short Code Validation
-
-Custom short codes follow these rules:
-
-- Must contain between 3 and 30 characters.
-- Only letters, numbers, hyphens, and underscores are allowed.
-- Codes are trimmed and normalized to lowercase.
-- Reserved codes cannot be used.
-
-Reserved codes include:
-
-```text
-api
-admin
-dashboard
-login
-register
-settings
-health
-```
-
-### Error Handling
-
-| Status Code | Error | Description |
-|---|---|---|
-| `400` | `INVALID_SHORT_CODE` | Custom code does not meet validation rules |
-| `409` | `SHORT_CODE_TAKEN` | Requested short code already exists |
-| `404` | Not Found | Requested short code does not exist |
-
-### Code Generation and Uniqueness
-
-When a custom code is not provided, SHRINKR generates a cryptographically random, URL-safe code with 72 bits of randomness and retries if a collision occurs.
-
-The database enforces uniqueness using:
-
-- An exact-code unique constraint.
-- A case-insensitive unique index on `LOWER(short_code)`.
-
-These constraints prevent duplicate codes, including case-variant duplicates and concurrent claims.
-
-## Database Design
-
-The application stores shortened URLs in a `links` table.
-
-The table maintains information such as:
-
-- Original URL
-- Short code
-- Click count
-- Creation timestamp
-- Custom-code indicator (`is_custom`)
-
-The `is_custom` field distinguishes user-selected codes from automatically generated codes.
-
-It uses an integer representation (`0` or `1`) in SQLite and a Boolean representation in PostgreSQL. Existing records default to `false` when the schema is migrated.
-
-### SQLite
-
-SQLite is the default database for local development.
-
-Database location:
-
-```text
-server/data/shrinkr.sqlite
-```
-
-The application creates the database directory and initializes the schema automatically.
-
-### PostgreSQL
-
-PostgreSQL is used when `DATABASE_URL` is configured.
-
-Neon PostgreSQL is supported and can be used for production deployments.
-
-For production, use a managed PostgreSQL database with appropriate connection settings and database access controls.
-
-## Deployment
-
-### Deploying to Vercel
-
-SHRINKR supports deployment to Vercel using a React frontend and a serverless Express API.
-
-The deployment uses:
-
-- Vercel for hosting the frontend and API.
-- Neon PostgreSQL for persistent database storage.
-- `vercel.json` for build configuration and short-link routing.
-
-#### Step 1: Push the repository to GitHub
-
-Ensure your latest project changes are committed and pushed to the connected GitHub repository.
-
-#### Step 2: Import the project into Vercel
-
-1. Open [Vercel](https://vercel.com/).
-2. Select **Add New Project**.
-3. Import the SHRINKR GitHub repository.
-4. Set the project root to the repository root.
-
-#### Step 3: Configure the database
-
-1. Create a PostgreSQL project in [Neon](https://neon.tech/).
-2. Select the production branch and database.
-3. Copy the pooled PostgreSQL connection string.
-4. Keep the connection string private.
-
-#### Step 4: Configure Vercel environment variables
-
-Open:
-
-**Vercel → Project → Settings → Environment Variables**
-
-Add:
-
-| Variable | Value |
-|---|---|
-| `DATABASE_URL` | Neon pooled PostgreSQL connection string |
-| `PUBLIC_BASE_URL` | Your production Vercel URL (optional) |
-
-Ensure `DATABASE_URL` is enabled for the Production environment. Add it to Preview or Development as needed.
-
-Do not configure `DATABASE_PATH` for Vercel production.
-
-#### Step 5: Configure the build
-
-Use the following settings:
-
-| Setting | Value |
-|---|---|
-| Framework Preset | Other |
-| Root Directory | Repository root |
-| Build Command | `npm run build` |
-| Output Directory | `client/dist` |
-| Install Command | `npm install` |
-
-The repository's `vercel.json` provides the build and routing configuration.
-
-#### Step 6: Deploy
-
-Click **Deploy** in Vercel.
-
-After deployment, verify:
-
-- The React application loads.
-- The API health endpoint responds.
-- A new short link can be created.
-- Custom short codes work.
-- Opening a short URL redirects correctly.
-- Click counts are updated.
-
-**Important:** Vercel environment-variable changes apply to new deployments. Redeploy after changing database credentials or environment variables.
-
-### Production Database Considerations
-
-Vercel serverless deployments use temporary filesystem storage. SQLite should therefore not be used as the production database for this deployment.
-
-Use Neon PostgreSQL through `DATABASE_URL` for persistent production data.
-
-For local development, SQLite remains available as the default database.
-
-## Verification and Testing
-
-Run the backend test suite:
+## Verification
 
 ```bash
 npm test
@@ -404,54 +108,30 @@ Build the frontend:
 npm run build
 ```
 
-The API tests cover:
+The API tests cover automatic and custom link creation, normalization and validation, duplicate and concurrent code claims, legacy SQLite migration, redirects, click counts, and not-found responses.
 
-- Automatic short-link creation.
-- Custom short-code creation.
-- Code normalization and validation.
-- Duplicate and concurrent code claims.
-- Legacy SQLite schema migration.
-- Redirect behavior.
-- Click-count updates.
-- Not-found responses.
+## Deployment
 
-## Security and Reliability
+Deploy the repository as a Node.js service. Set the build command to `npm ci --include=dev && npm run build` and the start command to `npm start`. Configure `PORT` as required by the host, `PUBLIC_BASE_URL` as the service's public HTTPS origin, and `DATABASE_PATH` to a directory on a mounted persistent disk. Ensure the host routes requests for `/:shortCode` to Express and preserves that disk across restarts.
 
-SHRINKR implements several safeguards:
+SQLite is designed here for one application instance with a persistent writable disk. Do not run multiple replicas against a local SQLite file or use ephemeral filesystem storage: either can lose data or undermine write reliability. For horizontal scaling, set `DATABASE_URL` to a managed PostgreSQL database with unique constraints and atomic increments.
 
-- Only HTTP and HTTPS destination URLs are accepted.
-- Redirect destinations are retrieved from stored database records, not request parameters.
-- Custom short codes are validated and normalized.
-- Unique database constraints prevent duplicate code assignments.
-- Cryptographically secure random generation is used for automatic codes.
-- Database credentials are managed through environment variables.
+The frontend and redirect routes are served by the same Express origin in production. If you choose a separate static frontend host, keep `PUBLIC_BASE_URL` pointed at the Express service that handles redirects and configure the frontend API origin/proxy accordingly.
 
-For a production deployment:
+### Deploy the complete application to Vercel
 
-- Keep database credentials out of source control.
-- Use HTTPS for public links.
-- Restrict database access appropriately.
-- Monitor application and database errors.
-- Consider rate limiting to reduce automated abuse.
+Vercel serves the built React app and runs the Express API as a serverless function. The Vercel function uses PostgreSQL because serverless filesystem storage is temporary; locally, the API uses PostgreSQL when `DATABASE_URL` is set and otherwise falls back to SQLite.
 
-## Future Improvements
+1. Create a Vercel project from this repository, using the repository root as the project root.
+2. Create or connect a managed PostgreSQL database (Neon is supported) and copy its pooled connection string.
+3. Add `DATABASE_URL` in the Vercel project's Environment Variables for the environments you will deploy. The serverless function creates the `links` table and unique index on first initialization.
+4. Optionally add `PUBLIC_BASE_URL` to set the exact public short-link origin. Otherwise Vercel's deployment URL is used.
+5. Use `npm run build` as the build command and `client/dist` as the output directory (configured in `vercel.json`), then deploy.
 
-Potential improvements include:
+Short links rewrite to the serverless redirect handler, and the API and frontend share the same origin. Do not configure `DATABASE_PATH` for Vercel: SQLite is for local development only. A deployment without `DATABASE_URL` will return a startup error from its API function.
 
-- Rate limiting and abuse prevention.
-- QR code generation for shortened URLs.
-- Link expiration and deletion.
-- Password-protected short links.
-- Advanced analytics and click statistics.
-- Geographic and device-based analytics.
-- User authentication and personal link dashboards.
+## Walkthrough and reflection
 
-## License
+The browser performs immediate feedback checks, while the API independently parses and restricts destination protocols. The backend validates custom codes, normalizes them to lowercase, and uses a case-insensitive unique database index to reject duplicates safely, including concurrent claims. When no code is supplied, the backend generates a 72-bit URL-safe random code and retries collisions. The `is_custom` field distinguishes chosen codes; schema migrations default legacy records to `false` without changing their codes or click counts. A redirect atomically updates the matching row's `click_count` and returns the stored destination.
 
-This project is available for personal and educational use. Add a dedicated `LICENSE` file if you intend to distribute it under a specific open-source license.
-
----
-
-**Built with React, Node.js, Express, and PostgreSQL.**
-
-**Live Application:** [https://url-shortner-vercel-blue.vercel.app/](https://url-shortner-vercel-blue.vercel.app/)
+Local development defaults to SQLite but uses PostgreSQL when `DATABASE_URL` is set. Vercel requires a managed PostgreSQL `DATABASE_URL` because serverless filesystem storage is temporary. The Vercel deployment instructions above describe the required database configuration. A future improvement would be additional operational protections such as rate limiting.
